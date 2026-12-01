@@ -4,6 +4,7 @@ namespace NFePHP\DA\NFe;
 
 use NFePHP\DA\Legacy\Dom;
 use NFePHP\DA\Legacy\Pdf;
+use NFePHP\Common\Keys;
 use \NFePHP\DA\Common\DaCommon;
 
 class Danfe extends DaCommon
@@ -21,6 +22,12 @@ class Danfe extends DaCommon
      * @var boolean
      */
     protected $qCanhoto = 1;
+    /**
+     * Define exibição de informações adicionais do produto
+     *
+     * @var bool
+     */
+    public $exibirInfAdProd = true;
     /**
      * Define a exbição dos valores de PIS e Cofins
      *
@@ -93,6 +100,25 @@ class Danfe extends DaCommon
      */
     protected $ocultarUnidadeTributavel = false;
     /**
+     * Altura reservada ao quadro de impostos, em milímetros.
+     * O padrão 18 mm é o leiaute atual. DanfeRtc aumenta este valor.
+     *
+     * @var int
+     */
+    protected $hImposto = 18;
+    /**
+     * Altura reservada ao cabeçalho, em milímetros.
+     *
+     * @var int
+     */
+    protected $hCabecalho = 47;
+    /**
+     * Altura reservada ao título da grade de itens, em milímetros.
+     *
+     * @var int
+     */
+    protected $hCabecalhoItens = 4;
+    /**
      * XML NFe
      *
      * @var string
@@ -140,6 +166,17 @@ class Danfe extends DaCommon
      * @var integer
      */
     protected $qtdeItensProc;
+    /**
+     * Diferença, em mm, entre a altura que a folha 1 tem de fato para os itens e a estimada
+     * com alturas fixas por quadro. Medida na primeira montagem (monta).
+     *
+     * @var float
+     */
+    protected $ajusteFolha1 = 0.0;
+    /**
+     * @var float|null
+     */
+    protected $folgaFolha1;
     /*
      * NF-e processada
      *
@@ -321,6 +358,8 @@ class Danfe extends DaCommon
 
     protected $title = '';
 
+    protected bool $usarLinhaTracejadaSeparacaoItens = true;
+
     public function setTitle($title)
     {
         $this->title = $title;
@@ -424,10 +463,10 @@ class Danfe extends DaCommon
             if ($this->exibirEmailDestinatario) {
                 $this->textoAdic .= $this->getTagValue($this->dest, "email", ' Email do Destinatário: ');
             }
-
+            /*
             $this->textoAdic .= !empty($this->getTagValue($this->infAdic, "infAdFisco"))
                 ? "\n Inf. fisco: " . $this->getTagValue($this->infAdic, "infAdFisco")
-                : '';
+                : ''; */
             if ($this->obsshow) {
                 $obsCont = $this->infAdic->getElementsByTagName("obsCont");
                 if (isset($obsCont)) {
@@ -486,15 +525,67 @@ class Danfe extends DaCommon
     }
 
     /**
+     * Pdf onde o DANFE é desenhado; subclasses podem trocar o acabamento.
+     *
+     * @return Pdf
+     */
+    protected function novoPdf()
+    {
+        return new Pdf($this->orientacao, 'mm', $this->papel);
+    }
+
+    /**
      * monta
+     * A altura livre da folha 1 é estimada com alturas fixas por quadro, que não batem com o
+     * que é desenhado (ex.: mais de 7 duplicatas reservam 12 mm por grupo de 7 e imprimem uma
+     * linha de aviso). A primeira montagem mede onde a grade de itens começa; se a estimativa
+     * errou, monta de novo com a altura real, para a contagem de folhas e a grade da folha 1
+     * usarem o espaço que existe até os dados adicionais.
+     *
+     * @param string $logo
+     * @return void
+     */
+    protected function monta($logo = '')
+    {
+        $this->ajusteFolha1 = 0.0;
+        $this->folgaFolha1 = null;
+        $this->qtdeItensProc = 0;
+        $this->montaFolhas($logo);
+        if ($this->folgaFolha1 !== null && abs($this->folgaFolha1) >= 0.1) {
+            $this->ajusteFolha1 = $this->folgaFolha1;
+            $this->qtdeItensProc = 0;
+            $this->montaFolhas($logo);
+        }
+    }
+
+    /**
+     * Registra, na folha 1, quanto a grade de itens pode crescer (ou encolher) além de $hmax:
+     * os dados adicionais ficam presos ao pé da folha (dadosAdicionais) e a grade ocupa o
+     * título, 3 mm, mais a caixa de $hmax + 1.
+     *
+     * @param float $y
+     * @param float $hmax
+     * @param int|string $pag
+     * @return void
+     */
+    protected function medirFolha1($y, $hmax, $pag)
+    {
+        if ((int) $pag === 1) {
+            $yDadosAdicionais = $this->maxH - (7 + $this->hdadosadic);
+            $this->folgaFolha1 = ($yDadosAdicionais - 4 - $y) - $hmax;
+        }
+    }
+
+    /**
      * Monta a DANFE conforme as informações fornecidas para a classe durante sua
      * construção. Constroi DANFEs com até 3 páginas podendo conter até 56 itens.
      * A definição de margens e posições iniciais para a impressão são estabelecidas
      * pelo conteúdo da funçao e podem ser modificados.
      *
-     * @return string O ID da NFe numero de 44 digitos extraido do arquivo XML
+     * @param string $logo
+     * @return void
      */
-    protected function monta(
+    protected function montaFolhas(
         $logo = ''
     ) {
         $this->pdf       = '';
@@ -509,7 +600,7 @@ class Danfe extends DaCommon
             }
         }
         //instancia a classe pdf
-        $this->pdf = new Pdf($this->orientacao, 'mm', $this->papel);
+        $this->pdf = $this->novoPdf();
         //margens do PDF, em milímetros. Obs.: a margem direita é sempre igual à
         //margem esquerda. A margem inferior *não* existe na FPDF, é definida aqui
         //apenas para controle se necessário ser maior do que a margem superior
@@ -558,7 +649,8 @@ class Danfe extends DaCommon
         $qtdPag    = 0;
         if (isset($this->dup) && $this->dup->length > 0) {
             $qtdPag = $this->dup->length;
-        } elseif (isset($this->detPag) && $this->detPag->length > 0) {
+        } elseif ($this->exibirTextoFatura && isset($this->detPag) && $this->detPag->length > 0) {
+            // as formas de pagamento só ocupam espaço quando são impressas (exibirTextoFatura)
             $qtdPag = $this->detPag->length;
         }
         if (($qtdPag > 0) && ($qtdPag <= 7)) {
@@ -589,7 +681,7 @@ class Danfe extends DaCommon
         $this->hdadosadic = $this->calculoEspacoVericalDadosAdicionais();
 
         //altura disponivel para os campos da DANFE
-        $hcabecalho    = 47; //para cabeçalho
+        $hcabecalho    = $this->hCabecalho;
         $hdestinatario = 25; //para destinatario
         $hduplicatas   = 12; //para cada grupo de 7 duplicatas
         if (isset($this->entrega)) {
@@ -602,11 +694,11 @@ class Danfe extends DaCommon
         } else {
             $hlocalretirada = 0;
         }
-        $himposto    = 18; // para imposto
+        $himposto    = $this->hImposto;
         $htransporte = 25; // para transporte
         $hissqn      = 11; // para issqn
         $hfooter     = 5; // para rodape
-        $hCabecItens = 4; //cabeçalho dos itens
+        $hCabecItens = $this->hCabecalhoItens;
 
         $hOCUPADA    = $hcabecalho
             + $hdestinatario
@@ -618,7 +710,8 @@ class Danfe extends DaCommon
             + $this->hdadosadic
             + $hfooter
             + $hCabecItens
-            + $this->sizeExtraTextoFatura();
+            + $this->sizeExtraTextoFatura()
+            - $this->ajusteFolha1;
 
         //alturas disponiveis para os dados
         $hDispo1 = $this->hPrint - $hOCUPADA;
@@ -1177,7 +1270,7 @@ class Danfe extends DaCommon
         $h  = 32;
         $this->pdf->textBox($x, $y, $w, $h);
         $this->pdf->setFillColor(0, 0, 0);
-        $chave_acesso = str_replace('NFe', '', $this->infNFe->getAttribute("Id"));
+        $chave_acesso = Keys::extractAccessKey($this->infNFe->getAttribute("Id"));
         $bW           = 75;
         $bH           = 12;
         //codigo de barras
@@ -1322,7 +1415,7 @@ class Danfe extends DaCommon
         if (!empty($this->emit->getElementsByTagName("CNPJ")->item(0)->nodeValue)) {
             $texto = $this->formatField(
                 $this->emit->getElementsByTagName("CNPJ")->item(0)->nodeValue,
-                "###.###.###/####-##"
+                "##.###.###/####-##"
             );
         } else {
             $texto = !empty($this->emit->getElementsByTagName("CPF")->item(0)->nodeValue)
@@ -1439,7 +1532,7 @@ class Danfe extends DaCommon
         if (!empty($this->dest->getElementsByTagName("CNPJ")->item(0)->nodeValue)) {
             $texto = $this->formatField(
                 $this->dest->getElementsByTagName("CNPJ")->item(0)->nodeValue,
-                "###.###.###/####-##"
+                "##.###.###/####-##"
             );
         } else {
             $texto = !empty($this->dest->getElementsByTagName("CPF")->item(0)->nodeValue)
@@ -1656,7 +1749,7 @@ class Danfe extends DaCommon
         if (!empty($this->entrega->getElementsByTagName("CNPJ")->item(0)->nodeValue)) {
             $texto = $this->formatField(
                 $this->entrega->getElementsByTagName("CNPJ")->item(0)->nodeValue,
-                "###.###.###/####-##"
+                "##.###.###/####-##"
             );
         } else {
             $texto = !empty($this->entrega->getElementsByTagName("CPF")->item(0)->nodeValue) ?
@@ -1809,7 +1902,7 @@ class Danfe extends DaCommon
         if (!empty($this->retirada->getElementsByTagName("CNPJ")->item(0)->nodeValue)) {
             $texto = $this->formatField(
                 $this->retirada->getElementsByTagName("CNPJ")->item(0)->nodeValue,
-                "###.###.###/####-##"
+                "##.###.###/####-##"
             );
         } else {
             $texto = !empty($this->retirada->getElementsByTagName("CPF")->item(0)->nodeValue) ?
@@ -2265,6 +2358,9 @@ class Danfe extends DaCommon
             }
         }
         $valorImposto = number_format($value + $value2, 2, ",", ".");
+        if (!$this->exibirValorTributos && $campoImposto == 'vTotTrib') {
+            $valorImposto = '---';
+        }
 
         $fontTitulo = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $fontValor  = ['font' => $this->fontePadrao, 'size' => 10, 'style' => 'B'];
@@ -2748,6 +2844,9 @@ class Danfe extends DaCommon
             $infAdProd = trim($infAdProd);
             $infAdProd .= ' ';
         }
+        if (!$this->exibirInfAdProd) {
+            $infAdProd = '';
+        }
         $loteTxt = '';
         if ($this->descProdInfoLoteTxt) {
             $med = $prod->getElementsByTagName("med")->item(0);
@@ -2780,8 +2879,8 @@ class Danfe extends DaCommon
         $nFCI   = (!empty($itemProd->getElementsByTagName('nFCI')->item(0)->nodeValue)) ?
             ' FCI:' . $itemProd->getElementsByTagName('nFCI')->item(0)->nodeValue : '';
 
-        //$tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $loteTxt . $impostos . $nFCI : '');
-        $tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $loteTxt . $nFCI : '');
+        $tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $loteTxt . $impostos . $nFCI : '');
+        //$tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $loteTxt . $nFCI : '');
         $texto  = $prod->getElementsByTagName("xProd")->item(0)->nodeValue
             . (strlen($tmp_ad) != 0 ? "\n    " . $tmp_ad : '');
         //decodifica os caracteres html no xml
@@ -2980,6 +3079,7 @@ class Danfe extends DaCommon
      */
     protected function itens($x, $y, &$nInicio, $hmax, $pag = 0, $totpag = 0, $hCabecItens = 7)
     {
+        $this->medirFolha1($y, $hmax, $pag);
         $oldX = $x;
         $oldY = $y;
         $totItens = $this->det->length;
@@ -3011,25 +3111,33 @@ class Danfe extends DaCommon
         $h     = 4;
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w1, $h, $texto, $aFont, 'C', 'C', 0, '', false);
-        //$this->pdf->line($x + $w1, $y, $x + $w1, $y + $hmax);
 
-        $this->pdf->dashedVLine($x + $w1, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->line($x + $w1, $y, $x + $w1, $y + $hmax);
+        //$this->pdf->dashedVLine($x + $w1, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w1, $y, 0.1, $y + $hmax, 100);
+
         //DESCRIÇÃO DO PRODUTO / SERVIÇO
         $x     += $w1;
         $w2    = round($w * 0.25, 0);
         $texto = 'DESCRIÇÃO DO PRODUTO / SERVIÇO';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w2, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w2, $y, $x + $w2, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w2, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w2, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w2, $y, 0.1, $y + $hmax, 100);
+
         //NCM/SH
         $x     += $w2;
         $w3    = round($w * 0.06, 0);
         $texto = 'NCM/SH';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w3, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w3, $y, $x + $w3, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w3, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w3, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w3, $y, 0.1, $y + $hmax, 100);
+
         //O/CST ou O/CSOSN
         $x     += $w3;
         $w4    = round($w * 0.05, 0);
@@ -3039,88 +3147,121 @@ class Danfe extends DaCommon
         $texto = in_array($crt, ['1', '4']) ? 'O/CSOSN' : 'O/CST';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w4, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w4, $y, $x + $w4, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w4, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w4, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w4, $y, 0.1, $y + $hmax, 100);
+
         //CFOP
         $x     += $w4;
         $w5    = round($w * 0.04, 0);
         $texto = 'CFOP';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w5, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w5, $y, $x + $w5, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w5, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w5, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w5, $y, 0.1, $y + $hmax, 100);
+
         //UN
         $x     += $w5;
         $w6    = round($w * 0.03, 0);
         $texto = 'UN';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w6, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w6, $y, $x + $w6, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w6, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w6, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w6, $y, 0.1, $y + $hmax, 100);
+
         //QUANT
         $x     += $w6;
         $w7    = round($w * 0.08, 0);
         $texto = 'QUANT';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w7, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w7, $y, $x + $w7, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w7, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w7, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w7, $y, 0.1, $y + $hmax, 100);
+
         //VALOR UNIT
         $x     += $w7;
         $w8    = round($w * 0.06, 0);
         $texto = 'VALOR UNIT';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w8, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w8, $y, $x + $w8, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w8, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w8, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w8, $y, 0.1, $y + $hmax, 100);
+
         //VALOR TOTAL
         $x     += $w8;
         $w9    = round($w * 0.06, 0);
         $texto = 'VALOR TOTAL';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w9, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w9, $y, $x + $w9, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w9, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w9, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w9, $y, 0.1, $y + $hmax, 100);
+
         //VALOR DESCONTO
         $x     += $w9;
         $w10   = round($w * 0.05, 0);
         $texto = 'VALOR DESC';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w10, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w10, $y, $x + $w10, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w10, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w10, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w10, $y, 0.1, $y + $hmax, 100);
+
         //B.CÁLC ICMS
         $x     += $w10;
         $w11   = round($w * 0.06, 0);
         $texto = 'B.CÁLC ICMS';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w11, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w11, $y, $x + $w11, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w11, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w11, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w11, $y, 0.1, $y + $hmax, 100);
+
         //VALOR ICMS
         $x     += $w11;
         $w12   = round($w * 0.06, 0);
         $texto = 'VALOR ICMS';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w12, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w12, $y, $x + $w12, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w12, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w12, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w12, $y, 0.1, $y + $hmax, 100);
+
         //VALOR IPI
         $x     += $w12;
         $w13   = round($w * 0.05, 0);
         $texto = 'VALOR IPI';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w13, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w13, $y, $x + $w13, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w13, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w13, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w13, $y, 0.1, $y + $hmax, 100);
+
         //ALÍQ. ICMS
         $x     += $w13;
         $w14   = round($w * 0.04, 0);
         $texto = 'ALÍQ. ICMS';
         $aFont = ['font' => $this->fontePadrao, 'size' => 6, 'style' => ''];
         $this->pdf->textBox($x, $y, $w14, $h, $texto, $aFont, 'C', 'C', 0, '', false);
+
         //$this->pdf->line($x + $w14, $y, $x + $w14, $y + $hmax);
-        $this->pdf->dashedVLine($x + $w14, $y, 0.1, $y + $hmax, 100);
+        //$this->pdf->dashedVLine($x + $w14, $y, 0.1, $y + $hmax, 100);
+        $this->desenharLinhaColunaItens($x + $w14, $y, 0.1, $y + $hmax, 100);
+
         //ALÍQ. IPI
         $x     += $w14;
         $w15   = $w - ($w1 + $w2 + $w3 + $w4 + $w5 + $w6 + $w7 + $w8 + $w9 + $w10 + $w11 + $w12 + $w13 + $w14);
@@ -3745,6 +3886,12 @@ class Danfe extends DaCommon
         }
         $y     += 2;
         $aFont = ['font' => $this->fontePadrao, 'size' => 7, 'style' => ''];
+        $inf = $this->getTagValue($this->infNFe, 'infAdFisco', '');
+        if (!empty($texto)) {
+            $texto = $texto . "\n" . $inf;
+        } elseif (!empty($inf)) {
+            $texto = $inf;
+        }
         $this->pdf->textBox($x, $y, $w - 2, $h, $texto, $aFont, 'T', 'L', 0, '', false);
 
         return $y + $h;
@@ -3989,7 +4136,7 @@ class Danfe extends DaCommon
         $rpos  = strrpos($dd, '-');
         $dd    = substr($dd, $rpos + 1);
         $chave = sprintf($forma, $cUF, $this->tpEmis, $CNPJ, $vNF, $vICMS, $icmss, $dd);
-        $chave = $chave . $this->modulo11($chave);
+        $chave = $chave . Keys::verifyingDigit($chave);
 
         return $chave;
     }
@@ -4146,5 +4293,20 @@ class Danfe extends DaCommon
             $numlinhas++;
         }
         return round(($numlinhas * $this->pdf->fontSize) + ($numlinhas * 0.5), 2);
+    }
+
+    public function setUsarLinhaTracejadaSeparacaoItens(bool $usarLinhaTracejadaSeparacaoItens): void
+    {
+        $this->usarLinhaTracejadaSeparacaoItens = $usarLinhaTracejadaSeparacaoItens;
+    }
+
+    private function desenharLinhaColunaItens($x, $y, $w, $yfinal, $n)
+    {
+        if ($this->usarLinhaTracejadaSeparacaoItens) {
+            $this->pdf->dashedVLine($x, $y, $w, $yfinal, $n);
+            return;
+        }
+
+        $this->pdf->line($x, $y, $x, $yfinal);
     }
 }
