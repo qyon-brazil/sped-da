@@ -99,6 +99,11 @@ class Common
      */
     public function toDateTime($input)
     {
+        // new \DateTime('') devolve a data e hora atuais
+        if (empty($input)) {
+            return false;
+        }
+
         if (PHP_MAJOR_VERSION > 7) {
             try {
                 return new \DateTime($input);
@@ -108,6 +113,27 @@ class Common
         }
 
         return $this->toDateTimeLegacy($input);
+    }
+
+    /**
+     * Dígito verificador módulo 11 para chaves de qualquer tamanho. Keys::verifyingDigit só
+     * atende a chave de acesso (43 posições) e devolve vazio para a chave adicional de
+     * contingência (35). Caracteres valem ASCII - 48, como no CNPJ alfanumérico.
+     *
+     * @param string $chave
+     * @return int
+     */
+    protected function modulo11($chave)
+    {
+        $soma = 0;
+        $mult = 2;
+        for ($i = strlen($chave) - 1; $i >= 0; $i--) {
+            $soma += (ord($chave[$i]) - 48) * $mult;
+            $mult = $mult == 9 ? 2 : $mult + 1;
+        }
+        $resto = $soma % 11;
+
+        return $resto < 2 ? 0 : 11 - $resto;
     }
 
     private function toDateTimeLegacy($input)
