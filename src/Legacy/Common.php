@@ -4,7 +4,6 @@ namespace NFePHP\DA\Legacy;
 
 class Common
 {
-
     /**
      * Extrai o valor do node DOM
      * @param  object $theObj Instancia de DOMDocument ou DOMElement
@@ -53,33 +52,6 @@ class Common
     }
 
     /**
-     * camcula digito de controle modulo 11
-     * @param  string $numero
-     * @return integer modulo11 do numero passado
-     */
-    protected function modulo11($numero = '')
-    {
-        if ($numero == '') {
-            return '';
-        }
-        $numero = (string) $numero;
-        $tamanho = strlen($numero);
-        $soma = 0;
-        $mult = 2;
-        for ($i = $tamanho - 1; $i >= 0; $i--) {
-            $digito = (int) $numero[$i];
-            $r = $digito * $mult;
-            $soma += $r;
-            $mult++;
-            if ($mult == 10) {
-                $mult = 2;
-            }
-        }
-        $resto = ($soma * 10) % 11;
-        return ($resto == 10 || $resto == 0) ? 1 : $resto;
-    }
-
-    /**
      * Converte datas no formato YMD (ex. 2009-11-02) para o formato brasileiro 02/11/2009)
      * @param  string $data Parâmetro extraido da NFe
      * @return string Formatada para apresentação da data no padrão brasileiro
@@ -123,14 +95,34 @@ class Common
      *
      * @param string $input
      *
-     * @return \DateTime
+     * @return \DateTime|false
      */
     public function toDateTime($input)
     {
+        if (PHP_MAJOR_VERSION > 7) {
+            try {
+                return new \DateTime($input);
+            } catch (\Exception $e) {
+                return false;
+            }
+        }
+
+        return $this->toDateTimeLegacy($input);
+    }
+
+    private function toDateTimeLegacy($input)
+    {
+        $quantidadeColons = substr_count($input, ':');
+
+        $format = "Y-m-d\TH:i:sP";
+        if ($quantidadeColons == 2) {
+            $format = "Y-m-d\TH:i:s";
+        }
+
         try {
-            return \DateTime::createFromFormat("Y-m-d\TH:i:sP", $input);
+            return \DateTime::createFromFormat($format, $input);
         } catch (\Exception $e) {
-            return null;
+            return false;
         }
     }
 
@@ -238,7 +230,7 @@ class Common
                 $tPagNome = 'Cartão de Débito';
                 break;
             case '05':
-                $tPagNome = 'Cartão da Loja';
+                $tPagNome = 'Cartão da Loja/Outros Crediários';
                 break;
             case '10':
                 $tPagNome = 'Vale Alimentação';

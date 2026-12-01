@@ -19,6 +19,7 @@ use Com\Tecnick\Barcode\Barcode;
 use NFePHP\DA\Common\DaCommon;
 use NFePHP\DA\Legacy\Dom;
 use NFePHP\DA\Legacy\Pdf;
+use NFePHP\Common\Keys;
 
 class Damdfe extends DaCommon
 {
@@ -70,13 +71,17 @@ class Damdfe extends DaCommon
     protected $aquav;
     protected $ferrov;
     protected $RNTRC;
-    protected $ciot;
+    protected $infCIOT;
     protected $veicTracao;
     protected $veicReboque;
     protected $valePed;
     protected $infCpl;
+    protected $seg;
+    protected $infAdFisco;
     protected $dhRecbto;
     protected $condutor;
+    protected $infPercurso;
+
     /**
      * @var string
      */
@@ -86,6 +91,11 @@ class Damdfe extends DaCommon
     protected $flagDocs = false;
     protected $chaves = [];
     protected $quantidadeChavesLayout = 20;
+
+    /**
+     * Define se vai ou não exibir as chaves de CT-e, NF-e e MDF-e vinculadas a essa MDF-e
+     */
+    protected bool $exibirDocumentosVinculados = true;
 
     /**
      * __construct
@@ -168,15 +178,15 @@ class Damdfe extends DaCommon
             if (!empty($this->rodo)) {
                 $this->RNTRC = "";
                 $infANTT = $this->rodo->getElementsByTagName("infANTT")->item(0);
-                if(isset($infANTT)){
+                if (isset($infANTT)) {
                     if (isset($infANTT->getElementsByTagName("RNTRC")->item(0)->nodeValue)) {
                         $this->RNTRC = $infANTT->getElementsByTagName("RNTRC")->item(0)->nodeValue;
                     }
                 }
             }
-            $this->ciot = "";
-            if ($this->dom->getElementsByTagName('CIOT')->item(0) != "") {
-                $this->ciot = $this->dom->getElementsByTagName('CIOT')->item(0)->nodeValue;
+            $this->infCIOT = [];
+            if ($this->dom->getElementsByTagName('infCIOT')->item(0) != "") {
+                $this->infCIOT = $this->dom->getElementsByTagName('infCIOT');
             }
             $this->veicTracao = $this->dom->getElementsByTagName("veicTracao")->item(0);
             $this->veicReboque = $this->dom->getElementsByTagName("veicReboque");
@@ -184,12 +194,13 @@ class Damdfe extends DaCommon
             if ($this->dom->getElementsByTagName("valePed")->item(0) != "") {
                 $this->valePed = $this->dom->getElementsByTagName("valePed")->item(0)->getElementsByTagName("disp");
             }
+            $this->seg = "";
+            if ($this->dom->getElementsByTagName("seg")->item(0) != "") {
+                $this->seg = $this->dom->getElementsByTagName("seg");
+            }
             $this->infCpl = ($infCpl = $this->dom->getElementsByTagName('infCpl')->item(0)) ? $infCpl->nodeValue : "";
-            $this->chMDFe = str_replace(
-                'MDFe',
-                '',
-                $this->infMDFe->getAttribute("Id")
-            );
+            $this->infAdFisco = ($infAdFisco = $this->dom->getElementsByTagName('infAdFisco')->item(0)) ? $infAdFisco->nodeValue : "";
+            $this->chMDFe = Keys::extractAccessKey($this->infMDFe->getAttribute("Id"));
             $this->qrCodMDFe = $this->dom->getElementsByTagName('qrCodMDFe')->item(0) ?
                 $this->dom->getElementsByTagName('qrCodMDFe')->item(0)->nodeValue : 'SEM INFORMAÇÃO DE QRCODE';
             if (is_object($this->mdfeProc)) {
@@ -197,6 +208,7 @@ class Damdfe extends DaCommon
                     $this->mdfeProc->getElementsByTagName("nProt")->item(0)->nodeValue : '';
                 $this->dhRecbto = $this->mdfeProc->getElementsByTagName("dhRecbto")->item(0)->nodeValue;
             }
+            $this->infPercurso = $this->dom->getElementsByTagName("infPercurso");
         }
     }
 
@@ -275,7 +287,7 @@ class Damdfe extends DaCommon
         //coloca os dados da MDFe
         $this->footerMDFe($x, $y);
 
-        if ($this->flagDocs) {
+        if ($this->flagDocs && $this->exibirDocumentosVinculados) {
             $this->addPage();
         }
     }
@@ -351,7 +363,7 @@ class Damdfe extends DaCommon
         if (isset($this->CPF)) {
             $cpfcnpj = 'CPF: ' . $this->formatField($this->CPF, "###.###.###-##");
         } else {
-            $cpfcnpj = 'CNPJ: ' . $this->formatField($this->CNPJ, "###.###.###/####-##");
+            $cpfcnpj = 'CNPJ: ' . $this->formatField($this->CNPJ, "##.###.###/####-##");
         }
         $ie = 'IE: ' . (strlen($this->IE) == 9
                 ? $this->formatField($this->IE, '###/#######')
@@ -574,7 +586,7 @@ class Damdfe extends DaCommon
         if (isset($this->CPF)) {
             $cpfcnpj = 'CPF: ' . $this->formatField($this->CPF, "###.###.###-##");
         } else {
-            $cpfcnpj = 'CNPJ: ' . $this->formatField($this->CNPJ, "###.###.###/####-##");
+            $cpfcnpj = 'CNPJ: ' . $this->formatField($this->CNPJ, "##.###.###/####-##");
         }
         $ie = 'IE: ' . (strlen($this->IE) == 9
                 ? $this->formatField($this->IE, '###/#######')
@@ -780,8 +792,8 @@ class Damdfe extends DaCommon
         $this->pdf->textBox($x1 + ($x2 / 2), $y + 1, $x2 / 2, 8, $texto, $aFont, 'T', 'L', 0, '', false);
 
         $x1 = $x;
-        $x2 = ($maxW / 6);
-        $y += 6;
+        $x2 = ($maxW / 8);
+        $y += 8;
         $this->pdf->setFillColor(235, 236, 238);
         $this->pdf->textBox($x1, $y, $x2 - 1, 10, '', $this->baseFont, 'T', 'L', 0, '', 0, 0, 0, 1);
         $texto = 'Qtd. CT-e';
@@ -796,6 +808,14 @@ class Damdfe extends DaCommon
         $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
         $this->pdf->textBox($x1, $y, $x2 - 1, 8, $texto, $aFont, 'T', 'L', 0, '', false);
         $texto = str_pad($this->qNFe, 3, '0', STR_PAD_LEFT);
+        $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => 'B');
+        $this->pdf->textBox($x1, $y + 4, $x2 - 1, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+        $x1 += $x2;
+        $this->pdf->textBox($x1, $y, $x2 - 1, 10, '', $this->baseFont, 'T', 'L', 0, '', 0, 0, 0, 1);
+        $texto = 'Qtd. MDF-e';
+        $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+        $this->pdf->textBox($x1, $y, $x2 - 1, 8, $texto, $aFont, 'T', 'L', 0, '', false);
+        $texto = str_pad($this->qMDFe, 3, '0', STR_PAD_LEFT);
         $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => 'B');
         $this->pdf->textBox($x1, $y + 4, $x2 - 1, 4, $texto, $aFont, 'T', 'L', 0, '', false);
         $x1 += $x2;
@@ -818,28 +838,6 @@ class Damdfe extends DaCommon
         }
         $this->pdf->setFillColor(255, 255, 255);
 
-        if ($this->aquav) {
-            $texto = 'Qtd. MDF-e Ref.';
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, $x2, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $texto = str_pad($this->qMDFe, 3, '0', STR_PAD_LEFT);
-            $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => 'B');
-            $this->pdf->textBox($x1, $y + 4, $x2, 10, $texto, $aFont, 'T', 'C', 0, '', false);
-
-            $ya = $y + 12;
-            $this->pdf->textBox($x, $ya, $maxW / 2, 12, '', $this->baseFont, 'T', 'L', 0);
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            if ($this->cUnid == 01) {
-                $texto = 'Peso Total (Kg)';
-            } else {
-                $texto = 'Peso Total (Ton)';
-            }
-            $this->pdf->textBox($x, $ya, $maxW / 2, 8, $texto, $aFont, 'T', 'L', 0, '');
-            $texto = number_format($this->qCarga, 4, ',', '.');
-            $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => 'B');
-            $this->pdf->textBox($x, $ya + 4, $x2, 10, $texto, $aFont, 'T', 'L', 0, '', false);
-        }
-
         // codigo de barras da chave
         $x1 += $x2;
         //$y = $y + 8;
@@ -850,8 +848,32 @@ class Damdfe extends DaCommon
         $this->pdf->code128($x1 + 5, $y + 2, $this->chMDFe, ($maxW / 2) - 10, $bH);
         $this->pdf->setFillColor(255, 255, 255);
 
+        $temPercursos = ($this->infPercurso->length > 0);
+        if ($temPercursos) {
+            $x1 = $x;
+            $y = $y + 12;
+            $texto = 'Percursos';
+            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
+            $this->pdf->textBox($x1, $y, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+
+            $wp = ($maxW / 2);
+            $y = $y + 5;
+            $this->pdf->setFillColor(235, 236, 238);
+            $this->pdf->textBox($x1, $y, $wp - 1, 5, '', $this->baseFont, 'T', 'L', 0, '', 0, 0, 0, 1);
+
+            $percursos = [];
+            foreach ($this->infPercurso as $per) {
+                $percursos[] = $per->nodeValue;
+            }
+            $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
+            $this->pdf->textBox($x1, $y + 0.5, $wp - 1, 4, implode(', ', $percursos), $aFont, 'T', 'L', 0, '', false);
+
+            $y = $y + 7;
+        } else {
+            $y = $y + 24;
+        }
+
         // protocolo de autorização
-        $y = $y + 24;
         $this->pdf->textBox($x, $y, $maxW / 2, 13, '', $this->baseFont, 'T', 'L', 0);
         $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
         $texto = 'Protocolo de Autorização';
@@ -863,7 +885,16 @@ class Damdfe extends DaCommon
         } else {
             $texto = 'DAMDFE impresso em contingência - ' . date('d/m/Y   H:i:s');
         }
-        $this->pdf->textBox($x, $y + 4, $maxW / 2, 8, $texto, $aFont, 'T', 'L', 0, '');
+        $this->pdf->textBox($x, $y + 4, $maxW / 2, 4, $texto, $aFont, 'T', 'L', 0, '');
+
+        $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
+        $this->pdf->textBox($x, $y + 8.5, $x2, 4, 'CIOT', $aFont, 'T', 'L', 0, '', false);
+        $ciots = [];
+        foreach ($this->infCIOT as $ciot) {
+            $ciots[] = $ciot->getElementsByTagName('CIOT')->item(0)->nodeValue;
+        }
+        $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
+        $this->pdf->textBox($x, $y + 11.5, $maxW / 2, 4, implode(', ', $ciots), $aFont, 'T', 'L', 0, '');
 
         $y -= 4;
 
@@ -939,67 +970,96 @@ class Damdfe extends DaCommon
                 }
             }
             $x1 = $x;
-            $y += 22;
-            if ($this->orientacao == 'P') {
-                $y += 28;
-            }
-            $yCabecalhoLinha = $y;
+            $y = $altura;
             $x2 = round($maxW / 2, 0);
-            $valesPedagios = 1;
+            $valesPedagios = 0;
             $temVales = false;
             if ($this->valePed != "" && $this->valePed->length > 0) {
                 $valesPedagios = $this->valePed->length;
                 $temVales = true;
             }
             $tamanho = ($valesPedagios * 7.5);
-            if (!$temVales) {
-                $valesPedagios = 0;
+            if ($temVales) {
+                $y += 5;
+                $this->pdf->textBox($x1, $y, $x2, 11 + $tamanho / 2, '', $this->baseFont, 'T', 'L', 0);
+                $texto = 'Vale Pedágio';
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
+                $this->pdf->textBox($x1, $y, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                $x2 = ($x2 / 3);
+                $this->pdf->textBox($x1, $y, $x2 - 3, 4 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
+                $y += 5;
+                $texto = 'Responsável CNPJ/CPF';
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+                $this->pdf->textBox($x1, $y, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                $altura = $y;
+                for ($i = 0; $i < $valesPedagios; $i++) {
+                    $altura += 4;
+                    /* o responsável pelo pagamento é informado por CNPJ ou por CPF, conforme
+                       o xs:choice do schema, por isso o CPF é buscado na falta do CNPJ */
+                    $pgNode = $this->valePed->item($i)->getElementsByTagName('CNPJPg');
+                    if ($pgNode->length == 0) {
+                        $pgNode = $this->valePed->item($i)->getElementsByTagName('CPFPg');
+                    }
+                    $texto = $pgNode->length == 0 ? '' : $pgNode->item(0)->nodeValue;
+                    $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
+                    $this->pdf->textBox($x1, $altura, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                }
+                $x1 += $x2;
+                $this->pdf->textBox($x1, $y, $x2, 6 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
+                $texto = 'Fornecedora CNPJ';
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+                $this->pdf->textBox($x1, $y, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                $altura = $y;
+                for ($i = 0; $i < $valesPedagios; $i++) {
+                    $altura += 4;
+                    $pgNode = $this->valePed->item($i)->getElementsByTagName('CNPJForn');
+                    $texto = $pgNode->length == 0 ? '' : $pgNode->item(0)->nodeValue;
+                    $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
+                    $this->pdf->textBox($x1, $altura, $x2 , 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                }
+                $x1 += $x2;
+                $this->pdf->textBox($x1, $y, $x2 + 6, 6 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
+                $texto = 'Nº Comprovante';
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+                $this->pdf->textBox($x1, $y, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                $altura = $y;
+                for ($i = 0; $i < $valesPedagios; $i++) {
+                    $altura += 4;
+                    /* o nCompra é opcional no schema */
+                    $nCompra = $this->valePed->item($i)->getElementsByTagName('nCompra');
+                    $texto = $nCompra->length == 0 ? '' : $nCompra->item(0)->nodeValue;
+                    $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
+                    $this->pdf->textBox($x1, $altura, $x2, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                }
             }
-            $this->pdf->textBox($x1, $y, $x2, 11 + $tamanho / 2, '', $this->baseFont, 'T', 'L', 0);
-            $texto = 'Vale Pedágio';
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, $x2, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $y += 5;
-            $x2 = ($x2 / 3);
-            $this->pdf->textBox($x1, $y, $x2 - 3, 6 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
-            $texto = 'Responsável CNPJ';
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, $x2 - 4, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $altura = $y;
-            for ($i = 0; $i < $valesPedagios; $i++) {
-                $altura += 4;
-                $pgNode = $this->valePed->item($i)->getElementsByTagName('CNPJPg');
-                $texto = $pgNode->length == 0 ? '' : $pgNode->item(0)->nodeValue;
-                $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
-                $this->pdf->textBox($x1, $altura, $x2 - 5, 10, $texto, $aFont, 'T', 'L', 0, '', false);
-            }
-            $x1 += $x2 - 3;
-            $this->pdf->textBox($x1, $y, $x2 - 3, 6 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
-            $texto = 'Fornecedora CNPJ';
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, $x2 - 4, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $altura = $y;
-            for ($i = 0; $i < $valesPedagios; $i++) {
-                $altura += 4;
-                $pgNode = $this->valePed->item($i)->getElementsByTagName('CNPJForn');
-                $texto = $pgNode->length == 0 ? '' : $pgNode->item(0)->nodeValue;
-                $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
-                $this->pdf->textBox($x1, $altura, $x2 - 3, 10, $texto, $aFont, 'T', 'L', 0, '', false);
-            }
-            $x1 += $x2 - 3;
-            $this->pdf->textBox($x1, $y, $x2 + 6, 6 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
-            $texto = 'Nº Comprovante';
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, $x2 + 6, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $altura = $y;
-            for ($i = 0; $i < $valesPedagios; $i++) {
-                $altura += 4;
-                $texto = $this->valePed->item($i)->getElementsByTagName('nCompra')->item(0)->nodeValue;
-                $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
-                $this->pdf->textBox($x1, $altura, $x2 + 6, 10, $texto, $aFont, 'T', 'L', 0, '', false);
-            }
-            if (!$temVales) {
-                $altura += 4;
+            if ($this->seg != "" && $this->seg->length > 0) {
+                $y += 10;
+                $x1 = $x;
+                $x2 = ($x2 / 3);
+                $this->pdf->textBox($x1, $y, $x2 + 6, 6 + ($tamanho / 2), '', $this->baseFont, 'T', 'L', 0);
+                $texto = 'Seguradora';
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
+                $this->pdf->textBox($x1, $y, $x2 + 6, 4, $texto, $aFont, 'T', 'L', 0, '', false);
+                $y += 2;
+                $altura = $y;
+                for ($i = 0; $i < $this->seg->length; $i++) {
+                    /* o grupo infSeg e o nApol são opcionais no schema */
+                    $aFont = array('font' => $this->fontePadrao, 'size' => 9, 'style' => '');
+                    $infSeg = $this->seg->item($i)->getElementsByTagName('infSeg')->item(0);
+                    if ($infSeg !== null) {
+                        $altura += 4;
+                        $xSeg = $this->getTagValue($infSeg, 'xSeg');
+                        $CNPJ = $this->getTagValue($infSeg, 'CNPJ');
+                        $this->pdf->textBox($x1, $altura, 95, 4, "{$CNPJ} {$xSeg}", $aFont, 'T', 'L', 0, '', false);
+                    }
+
+                    $nApol = $this->seg->item($i)->getElementsByTagName('nApol')->item(0);
+                    if ($nApol !== null) {
+                        $altura += 4;
+                        $texto = $nApol->nodeValue;
+                        $this->pdf->textBox($x1, $altura, 95, 4, "Número da apólice: {$texto}", $aFont, 'T', 'L', 0, '', false);
+                    }
+                }
             }
             $this->condutor = $this->veicTracao->getElementsByTagName('condutor');
             $x1 = round($maxW / 2, 0) + 7;
@@ -1040,66 +1100,68 @@ class Damdfe extends DaCommon
                 $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
                 $this->pdf->textBox($x1, $y, $x2 - 1, 8, $texto, $aFont, 'T', 'L', 0, '', false);
             }
-            $y = $yCabecalhoLinha;
         }
+        $y += 10;
         $x1 = round($maxW / 2, 0) + 7;
         $x2 = ($maxW / 6);
-        $this->quantidadeChavesLayout = 21;
+        $this->quantidadeChavesLayout = 30 - $this->condutor->length;
         if ($this->orientacao == 'L') {
-            $x1 = 225;
-            $y = $yold - 5;
-            $this->quantidadeChavesLayout = 17;
+            $x1 = 149;
+            $this->quantidadeChavesLayout = 13 - $this->condutor->length;
         }
-        $texto = 'Chaves de acesso';
-        $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-        $this->pdf->textBox($x1, $y, $x2, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-        $y = $y + 2;
-        $chavesNFe = $this->dom->getElementsByTagName('infDoc')->item(0)->getElementsByTagName('chNFe');
-        $chavesCTe = $this->dom->getElementsByTagName('infDoc')->item(0)->getElementsByTagName('chCTe');
-        $chavesMDFe = $this->dom->getElementsByTagName('infDoc')->item(0)->getElementsByTagName('chMDFe');
-        $chaves = [];
-        for ($i = 0; $i < $chavesNFe->length; $i++) {
-            $chaves[] = $chavesNFe->item($i)->nodeValue;
-        }
-        for ($i = 0; $i < $chavesCTe->length; $i++) {
-            $chaves[] = $chavesCTe->item($i)->nodeValue;
-        }
-        for ($i = 0; $i < $chavesMDFe->length; $i++) {
-            $chaves[] = $chavesMDFe->item($i)->nodeValue;
-        }
-        $this->chaves = array_slice($chaves, $this->quantidadeChavesLayout);
-        $contadorChaves = 0;
-        for ($i = 0; $i < $chavesNFe->length; $i++) {
-            $y += 4;
-            $texto = $chavesNFe->item($i)->nodeValue;
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, 70, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $contadorChaves++;
-            if ($contadorChaves >= $this->quantidadeChavesLayout) {
-                $this->flagDocs = true;
-                break;
+
+        if ($this->exibirDocumentosVinculados) {
+            $texto = 'Chaves de acesso';
+            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
+            $this->pdf->textBox($x1, $y, $x2, 8, $texto, $aFont, 'T', 'L', 0, '', false);
+            $y = $y + 2;
+            $chavesNFe = $this->dom->getElementsByTagName('infDoc')->item(0)->getElementsByTagName('chNFe');
+            $chavesCTe = $this->dom->getElementsByTagName('infDoc')->item(0)->getElementsByTagName('chCTe');
+            $chavesMDFe = $this->dom->getElementsByTagName('infDoc')->item(0)->getElementsByTagName('chMDFe');
+            $chaves = [];
+            for ($i = 0; $i < $chavesNFe->length; $i++) {
+                $chaves[] = $chavesNFe->item($i)->nodeValue;
             }
-        }
-        for ($i = 0; $i < $chavesCTe->length; $i++) {
-            $y += 4;
-            $texto = $chavesCTe->item($i)->nodeValue;
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, 70, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $contadorChaves++;
-            if ($contadorChaves >= $this->quantidadeChavesLayout) {
-                $this->flagDocs = true;
-                break;
+            for ($i = 0; $i < $chavesCTe->length; $i++) {
+                $chaves[] = $chavesCTe->item($i)->nodeValue;
             }
-        }
-        for ($i = 0; $i < $chavesMDFe->length; $i++) {
-            $y += 4;
-            $texto = $chavesMDFe->item($i)->nodeValue;
-            $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
-            $this->pdf->textBox($x1, $y, 70, 8, $texto, $aFont, 'T', 'L', 0, '', false);
-            $contadorChaves++;
-            if ($contadorChaves >= $this->quantidadeChavesLayout) {
-                $this->flagDocs = true;
-                break;
+            for ($i = 0; $i < $chavesMDFe->length; $i++) {
+                $chaves[] = $chavesMDFe->item($i)->nodeValue;
+            }
+            $this->chaves = array_slice($chaves, $this->quantidadeChavesLayout);
+            $contadorChaves = 0;
+            for ($i = 0; $i < $chavesNFe->length; $i++) {
+                $y += 4;
+                $texto = $chavesNFe->item($i)->nodeValue;
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+                $this->pdf->textBox($x1, $y, 70, 8, $texto, $aFont, 'T', 'L', 0, '', false);
+                $contadorChaves++;
+                if ($contadorChaves >= $this->quantidadeChavesLayout) {
+                    $this->flagDocs = true;
+                    break;
+                }
+            }
+            for ($i = 0; $i < $chavesCTe->length; $i++) {
+                $y += 4;
+                $texto = $chavesCTe->item($i)->nodeValue;
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+                $this->pdf->textBox($x1, $y, 70, 8, $texto, $aFont, 'T', 'L', 0, '', false);
+                $contadorChaves++;
+                if ($contadorChaves >= $this->quantidadeChavesLayout) {
+                    $this->flagDocs = true;
+                    break;
+                }
+            }
+            for ($i = 0; $i < $chavesMDFe->length; $i++) {
+                $y += 4;
+                $texto = $chavesMDFe->item($i)->nodeValue;
+                $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => '');
+                $this->pdf->textBox($x1, $y, 70, 8, $texto, $aFont, 'T', 'L', 0, '', false);
+                $contadorChaves++;
+                if ($contadorChaves >= $this->quantidadeChavesLayout) {
+                    $this->flagDocs = true;
+                    break;
+                }
             }
         }
         if ($this->aereo) {
@@ -1315,6 +1377,9 @@ class Damdfe extends DaCommon
 
     protected function addPage()
     {
+        if (empty($this->chaves)) {
+            return;
+        }
         $x = 3;
         $y = 7;
         // adiciona a primeira página
@@ -1402,7 +1467,10 @@ class Damdfe extends DaCommon
             $y = 180;
         }
         $this->pdf->textBox($x, $y, $x2, $h, '', $this->baseFont, 'T', 'L', 1);
-        $texto = 'Observação' . $this->infCpl;
+        $texto = "Observações\n{$this->infCpl}";
+        if (!empty($this->infAdFisco)) {
+            $texto .= "\n{$this->infAdFisco}";
+        }
         $aFont = array('font' => $this->fontePadrao, 'size' => 7, 'style' => '');
         $this->pdf->textBox($x, $y, $x2, 8, $texto, $aFont, 'T', 'L', 0, '', false);
         //$y = $this->hPrint - 4;
@@ -1416,5 +1484,10 @@ class Damdfe extends DaCommon
             $texto = "Powered by NFePHP®";
         }
         $this->pdf->textBox($x, $y, $w, 8, $texto, $aFont, 'T', 'R', false, '');
+    }
+
+    public function setExibirDocumentosVinculados(bool $exibirDocumentosVinculados): void
+    {
+        $this->exibirDocumentosVinculados = $exibirDocumentosVinculados;
     }
 }

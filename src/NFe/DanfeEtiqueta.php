@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use NFePHP\DA\Common\DaCommon;
 use NFePHP\DA\Legacy\Dom;
 use NFePHP\DA\Legacy\Pdf;
+use NFePHP\Common\Keys;
 
 class DanfeEtiqueta extends DaCommon
 {
@@ -241,7 +242,7 @@ class DanfeEtiqueta extends DaCommon
         $emitIE = $this->getTagValue($this->emit, "IE");
         $emitCnpj = $this->formatField(
             $this->getTagValue($this->emit, "CNPJ"),
-            "###.###.###/####-##"
+            "##.###.###/####-##"
         );
         $emitLgr = $this->getTagValue($this->enderEmit, "xLgr");
         $emitNro = $this->getTagValue($this->enderEmit, "nro");
@@ -250,11 +251,8 @@ class DanfeEtiqueta extends DaCommon
         $emitUF = $this->getTagValue($this->enderEmit, "UF");
         $emitFone = $this->getTagValue($this->enderEmit, "fone");
         if (strlen($emitFone) > 0) {
-            if (strlen($emitFone) == 11) {
-                $emitFone = $this->formatField($emitFone, "(##) #####-####");
-            } else {
-                $emitFone = $this->formatField($emitFone, "(##) ####-####");
-            }
+            $format = strlen($emitFone) >= 11 ? "(##) #####-####" : "(##) ####-####";
+            $emitFone = $this->formatField($emitFone, $format);
         }
         $h = 20;
         $maxHimg = $h-2;
@@ -313,7 +311,7 @@ class DanfeEtiqueta extends DaCommon
     protected function bloco3($y)
     {
         $this->pdf->setFillColor(0, 0, 0);
-        $chave_acesso = str_replace('NFe', '', $this->infNFe->getAttribute("Id"));
+        $chave_acesso = Keys::extractAccessKey($this->infNFe->getAttribute("Id"));
         $bW = $this->wPrint - ($this->margem * 2) - 9;
         $bH = 12;
         $x = $this->margem;
@@ -353,7 +351,7 @@ class DanfeEtiqueta extends DaCommon
         $texto = $this->dest->getElementsByTagName("xNome")->item(0)->nodeValue;
         $this->pdf->textBox($this->margem + 5, $y+5, $this->wPrint, 7, $texto, $aFont, 'T', 'L', 0, '');
         $cnpj = !empty($this->dest->getElementsByTagName("CNPJ")->item(0))
-            ? $this->formatField($this->dest->getElementsByTagName("CNPJ")->item(0)->nodeValue, "###.###.###/####-##")
+            ? $this->formatField($this->dest->getElementsByTagName("CNPJ")->item(0)->nodeValue, "##.###.###/####-##")
             : null;
         $cpf = !empty($this->dest->getElementsByTagName("CPF")->item(0))
             ? $this->formatField($this->dest->getElementsByTagName("CPF")->item(0)->nodeValue, '###.###.###-##')
@@ -376,11 +374,8 @@ class DanfeEtiqueta extends DaCommon
         $destFone = $this->getTagValue($this->enderDest, "fone");
         $destCep = $this->getTagValue($this->enderDest, "CEP");
         if (strlen($destFone) > 0) {
-            if (strlen($destFone) == 11) {
-                $emitFone = $this->formatField($destFone, "(##) #####-####");
-            } else {
-                $emitFone = $this->formatField($destFone, "(##) ####-####");
-            }
+            $format = strlen($destFone) >= 11 ? "(##) #####-####" : "(##) ####-####";
+            $destFone = $this->formatField($destFone, $format);
         }
         $aFont = ['font' => $this->fontePadrao, 'size' => 10, 'style' => ''];
         $texto = "{$destLgr}, {$destNro} - CEP: {$destCep}";
