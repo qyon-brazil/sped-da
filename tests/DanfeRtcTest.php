@@ -327,6 +327,24 @@ class DanfeRtcTest extends TestCase
         $this->assertStringContainsString('Val: 01/01/2027', $texto);
     }
 
+    /**
+     * CRT 2 e 4 saem com a descrição oficial inteira, sem abreviar.
+     */
+    public function testCrtComDescricaoOficialInteira()
+    {
+        $esperado = [
+            '2' => '2 - Simples Nacional - excesso de sublimite de receita bruta',
+            '4' => '4 - Simples Nacional - Microempreendedor Individual - MEI',
+        ];
+        foreach ($esperado as $crt => $texto) {
+            $xml = preg_replace('#<CRT>\d</CRT>#', "<CRT>$crt</CRT>", file_get_contents($this->fixture()), 1);
+            foreach (['P' => $xml, 'L' => preg_replace('#<tpImp>\d</tpImp>#', '<tpImp>2</tpImp>', $xml)] as $xmlOrientacao) {
+                $pdf = (new Parser())->parseContent((new DanfeRtc($xmlOrientacao))->render())->getText();
+                $this->assertStringContainsString($texto, preg_replace('/\s+/', ' ', $pdf));
+            }
+        }
+    }
+
     private function paisagem($nome)
     {
         return preg_replace('#<tpImp>\d</tpImp>#', '<tpImp>2</tpImp>', file_get_contents($this->fixture($nome)));

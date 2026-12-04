@@ -44,8 +44,8 @@ class DanfeRtc extends Danfe
         $y = parent::header($x, $y, $pag, $totPag);
         $maxW = $this->larguraUtil($pag);
         $h = 7;
-        // Mesma grade da linha de IE/IM logo acima: coluna de 25% e valor centralizado.
-        $wCrt = round($maxW * 0.250, 0);
+        // Metade da largura, como no modelo da NT: a descrição oficial do CRT 2 e do 4 é longa.
+        $wCrt = round($maxW * 0.5, 0);
         $crt = $this->getTagValue($this->emit, 'CRT');
         $this->caixa($x, $y, $wCrt, $h, 'CÓDIGO DE REGIME TRIBUTÁRIO', $this->rotuloCrt($crt), 10, 'C');
         $this->caixa(
@@ -901,6 +901,8 @@ class DanfeRtc extends Danfe
     }
 
     /**
+     * Descrição oficial do CRT (C21), sem abreviar.
+     *
      * @param string $crt
      * @return string
      */
@@ -908,9 +910,9 @@ class DanfeRtc extends Danfe
     {
         $mapa = [
             '1' => '1 - Simples Nacional',
-            '2' => '2 - Simples Nacional, excesso',
+            '2' => '2 - Simples Nacional - excesso de sublimite de receita bruta',
             '3' => '3 - Regime Normal',
-            '4' => '4 - MEI',
+            '4' => '4 - Simples Nacional - Microempreendedor Individual - MEI',
         ];
 
         return isset($mapa[$crt]) ? $mapa[$crt] : (string) $crt;
