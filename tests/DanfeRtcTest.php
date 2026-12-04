@@ -303,6 +303,30 @@ class DanfeRtcTest extends TestCase
         $this->assertStringNotContainsString('351234500000023', $linhas[0]);
     }
 
+    /**
+     * Com descProdInfoComplemento, lote (rastro) e ICMS ST do item vão após o infAdProd,
+     * como no DANFE clássico. Desligado (padrão), não aparecem.
+     */
+    public function testComplementoDoItemSegueAOpcao()
+    {
+        $xml = preg_replace(
+            '#</prod>#',
+            '<rastro><nLote>L777</nLote><qLote>5.000</qLote><dFab>2026-01-01</dFab>'
+                . '<dVal>2027-01-01</dVal></rastro></prod>',
+            file_get_contents($this->fixture('nfe_rtc_itens.xml')),
+            1
+        );
+
+        $padrao = (new Parser())->parseContent((new DanfeRtc($xml))->render())->getText();
+        $this->assertStringNotContainsString('Lote: L777', $padrao);
+
+        $danfe = new DanfeRtc($xml);
+        $danfe->descProdInfoComplemento = true;
+        $texto = (new Parser())->parseContent($danfe->render())->getText();
+        $this->assertStringContainsString('Lote: L777', $texto);
+        $this->assertStringContainsString('Val: 01/01/2027', $texto);
+    }
+
     private function paisagem($nome)
     {
         return preg_replace('#<tpImp>\d</tpImp>#', '<tpImp>2</tpImp>', file_get_contents($this->fixture($nome)));
