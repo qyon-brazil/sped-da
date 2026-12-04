@@ -93,6 +93,13 @@ class Damdfe extends DaCommon
     protected $quantidadeChavesLayout = 20;
 
     /**
+     * Fim da marca d'água de situação no retrato (0 quando não há marca)
+     *
+     * @var float
+     */
+    protected $yFimMarcaDagua = 0;
+
+    /**
      * Define se vai ou não exibir as chaves de CT-e, NF-e e MDF-e vinculadas a essa MDF-e
      */
     protected bool $exibirDocumentosVinculados = true;
@@ -651,6 +658,7 @@ class Damdfe extends DaCommon
                 $aFont = ['font' => $this->fontePadrao, 'size' => 48, 'style' => 'B'];
                 $this->pdf->textBox($x, $y, $w, $h, $texto, $aFont, 'C', 'C', 0, '');
             }
+            $this->yFimMarcaDagua = $y + ($resp['valida'] ? 5 : $h / 2 + 12);
             $this->pdf->settextcolor(0, 0, 0);
         }
 
@@ -956,6 +964,7 @@ class Damdfe extends DaCommon
             }
             $aFont = array('font' => $this->fontePadrao, 'size' => 8, 'style' => 'B');
             $this->pdf->textBox($x1, $y + 4, $x2, 10, $texto, $aFont, 'T', 'L', 0, '', false);
+            $alturaPlacas = $altura;
             $altura = $y + 4;
             $veicReboque = $this->veicReboque;
             foreach ($veicReboque as $item) {
@@ -970,7 +979,12 @@ class Damdfe extends DaCommon
                 }
             }
             $x1 = $x;
-            $y = $altura;
+            // o reboque pode não ter RNTRC: vale a coluna mais alta
+            $y = max($altura, $alturaPlacas);
+            if ($this->orientacao == 'P') {
+                // os quadros abaixo começam depois da marca d'água de situação
+                $y = max($y, $this->yFimMarcaDagua);
+            }
             $x2 = round($maxW / 2, 0);
             $valesPedagios = 0;
             $temVales = false;
@@ -1108,6 +1122,10 @@ class Damdfe extends DaCommon
         if ($this->orientacao == 'L') {
             $x1 = 149;
             $this->quantidadeChavesLayout = 13 - $this->condutor->length;
+        } elseif ($this->rodo && $this->yFimMarcaDagua > $y) {
+            // as chaves começam depois da marca d'água; as que não couberem vão para a folha seguinte
+            $this->quantidadeChavesLayout -= (int) ceil(($this->yFimMarcaDagua - $y) / 4);
+            $y = $this->yFimMarcaDagua;
         }
 
         if ($this->exibirDocumentosVinculados) {

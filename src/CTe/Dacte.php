@@ -2054,7 +2054,7 @@ class Dacte extends DaCommon
         $rpos = strrpos($dd, '-');
         $dd = substr($dd, $rpos + 1);
         $chave = sprintf($forma, $cUF, $this->tpEmis, $CNPJ, $vCT, $ICMSp, $ICMSs, $dd);
-        $chave = $chave . Keys::verifyingDigit($chave);
+        $chave = $chave . $this->modulo11($chave);
         return $chave;
     }
 

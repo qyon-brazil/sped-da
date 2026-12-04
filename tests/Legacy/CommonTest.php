@@ -39,6 +39,31 @@ class CommonTest extends TestCase
         $this->assertFalse($this->common->toDateTime('invalid-date'));
     }
 
+    public function testToDateTimeVazioNaoDevolveDataAtual()
+    {
+        $this->assertFalse($this->common->toDateTime(''));
+        $this->assertFalse($this->common->toDateTime(null));
+    }
+
+    /**
+     * @dataProvider chavesModulo11
+     */
+    public function testModulo11(string $chave, int $dv)
+    {
+        $method = new \ReflectionMethod(Common::class, 'modulo11');
+        $method->setAccessible(true);
+        $this->assertSame($dv, $method->invoke($this->common, $chave));
+    }
+
+    public function chavesModulo11(): array
+    {
+        return [
+            'chave adicional de contingencia' => ['35500822602000124000000000689910027', 9],
+            'chave de acesso' => ['4325050923154400013958001000005070130734733', 8],
+            'resto menor que 2 tem DV zero' => ['6', 0],
+        ];
+    }
+
     public function testToDateTimeLegacy()
     {
         $reflection = new \ReflectionClass($this->common);
