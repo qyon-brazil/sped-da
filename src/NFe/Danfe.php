@@ -2802,6 +2802,50 @@ class Danfe extends DaCommon
      */
     protected function descricaoProduto($itemProd)
     {
+        $prod      = $itemProd->getElementsByTagName('prod')->item(0);
+        $med       = $prod->getElementsByTagName("med")->item(0);
+        $infAdProd = !empty($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue)
+            ? substr(
+                //$this->anfaveaDANFE($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue),
+                $itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue,
+                0,
+                500
+            )
+            : '';
+        if (!empty($infAdProd)) {
+            $infAdProd = trim($infAdProd);
+            $infAdProd .= ' ';
+        }
+        if (!$this->exibirInfAdProd) {
+            $infAdProd = '';
+        }
+        $infAdProd .= $this->getTagValue($med, 'cProdANVISA', 'ANVISA: ');
+
+        $tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $this->complementoDescricaoProduto($itemProd) : '');
+        $texto  = $prod->getElementsByTagName("xProd")->item(0)->nodeValue
+            . (strlen($tmp_ad) != 0 ? "\n    " . $tmp_ad : '');
+        //decodifica os caracteres html no xml
+        $texto = html_entity_decode($texto);
+        if ($this->descProdQuebraLinha) {
+            $texto = str_replace(";", "\n", $texto);
+        }
+
+        if ($this->exibirNumeroItemPedido && !empty($itemProd->getElementsByTagName('nItemPed')->item(0)->nodeValue)) {
+            $texto .= " (ITEM " . $itemProd->getElementsByTagName('nItemPed')->item(0)->nodeValue . ")";
+        }
+
+        return $texto;
+    }
+
+    /**
+     * Lote (rastro), impostos do ICMS/ST/FCP/DIFAL e FCI do item, impressos após o infAdProd
+     * quando descProdInfoComplemento está ligado.
+     *
+     * @param \DOMElement $itemProd det
+     * @return string
+     */
+    protected function complementoDescricaoProduto($itemProd)
+    {
         $prod       = $itemProd->getElementsByTagName('prod')->item(0);
         $ICMS       = $itemProd->getElementsByTagName("ICMS")->item(0);
         $ICMSUFDest = $itemProd->getElementsByTagName("ICMSUFDest")->item(0);
@@ -2832,25 +2876,8 @@ class Danfe extends DaCommon
             $impostos .= $this->descricaoProdutoHelper($ICMSUFDest, "vICMSUFDest", " vICMSUFDest=%s");
             $impostos .= $this->descricaoProdutoHelper($ICMSUFDest, "vICMSUFRemet", " vICMSUFRemet=%s");
         }
-        $infAdProd = !empty($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue)
-            ? substr(
-                //$this->anfaveaDANFE($itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue),
-                $itemProd->getElementsByTagName('infAdProd')->item(0)->nodeValue,
-                0,
-                500
-            )
-            : '';
-        if (!empty($infAdProd)) {
-            $infAdProd = trim($infAdProd);
-            $infAdProd .= ' ';
-        }
-        if (!$this->exibirInfAdProd) {
-            $infAdProd = '';
-        }
         $loteTxt = '';
         if ($this->descProdInfoLoteTxt) {
-            $med = $prod->getElementsByTagName("med")->item(0);
-
             if (!empty($prod->getElementsByTagName("rastro"))) {
                 $rastro = $prod->getElementsByTagName("rastro");
                 if ($rastro->length === 1) {
@@ -2873,27 +2900,11 @@ class Danfe extends DaCommon
                 }
             }
         }
-        $infAdProd .= $this->getTagValue($med, 'cProdANVISA', 'ANVISA: ');
-
         //NT2013.006 FCI
         $nFCI   = (!empty($itemProd->getElementsByTagName('nFCI')->item(0)->nodeValue)) ?
             ' FCI:' . $itemProd->getElementsByTagName('nFCI')->item(0)->nodeValue : '';
 
-        $tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $loteTxt . $impostos . $nFCI : '');
-        //$tmp_ad = $infAdProd . ($this->descProdInfoComplemento ? $loteTxt . $nFCI : '');
-        $texto  = $prod->getElementsByTagName("xProd")->item(0)->nodeValue
-            . (strlen($tmp_ad) != 0 ? "\n    " . $tmp_ad : '');
-        //decodifica os caracteres html no xml
-        $texto = html_entity_decode($texto);
-        if ($this->descProdQuebraLinha) {
-            $texto = str_replace(";", "\n", $texto);
-        }
-
-        if ($this->exibirNumeroItemPedido && !empty($itemProd->getElementsByTagName('nItemPed')->item(0)->nodeValue)) {
-            $texto .= " (ITEM " . $itemProd->getElementsByTagName('nItemPed')->item(0)->nodeValue . ")";
-        }
-
-        return $texto;
+        return $loteTxt . $impostos . $nFCI;
     }
 
     /**

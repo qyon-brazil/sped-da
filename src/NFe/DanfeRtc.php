@@ -499,6 +499,10 @@ class DanfeRtc extends Danfe
         // vai no início da descrição, que quebra em linhas sem encolher a fonte.
         $nome = $codigo === '' ? $nome : $codigo . ' - ' . $nome;
         $info = $this->getTagValue($det, 'infAdProd');
+        if ($this->descProdInfoComplemento) {
+            // Lote, ICMS ST/FCP/DIFAL e FCI do item, como no DANFE clássico: o leiaute não tem coluna para eles.
+            $info = trim($info . ' ' . trim($this->complementoDescricaoProduto($det)));
+        }
         // O textBox sem $force avança uma linha por tamanho da fonte (fontSize, em mm): as alturas
         // saem da fonte usada, não de um valor fixo. A 1ª linha do nome ocupa a linha da grade ($lh).
         $nNome = max(1, (int) $this->pdf->getNumLines($nome, $wDesc, $aFont));
