@@ -177,6 +177,10 @@ class Danfe extends DaCommon
      * @var float|null
      */
     protected $folgaFolha1;
+    /**
+     * @var bool
+     */
+    protected $imprimeIssqn = false;
     /*
      * NF-e processada
      *
@@ -572,8 +576,18 @@ class Danfe extends DaCommon
     {
         if ((int) $pag === 1) {
             $yDadosAdicionais = $this->maxH - (7 + $this->hdadosadic);
-            $this->folgaFolha1 = ($yDadosAdicionais - 4 - $y) - $hmax;
+            $this->folgaFolha1 = ($yDadosAdicionais - 4 - $y) - $hmax - $this->alturaIssqnAbaixoDosItens();
         }
+    }
+
+    /**
+     * Altura do quadro de ISSQN impresso entre a grade de itens e os dados adicionais.
+     *
+     * @return int
+     */
+    protected function alturaIssqnAbaixoDosItens()
+    {
+        return $this->imprimeIssqn ? 14 : 0;
     }
 
     /**
@@ -667,8 +681,10 @@ class Danfe extends DaCommon
         }
         //verifica se será impressa a linha dos serviços ISSQN
         $linhaISSQN = 0;
+        $this->imprimeIssqn = false;
         if ((isset($this->ISSQNtot)) && ($this->getTagValue($this->ISSQNtot, 'vServ') > 0)) {
             $linhaISSQN = 1;
+            $this->imprimeIssqn = true;
         }
         //calcular a altura necessária para os dados adicionais
         if ($this->orientacao === 'P') {
@@ -1068,7 +1084,8 @@ class Danfe extends DaCommon
                 $infEvento = $retEvento->getElementsByTagName('infEvento')->item(0);
                 $cStat = $this->getTagValue($infEvento, "cStat");
                 $tpEvento = $this->getTagValue($infEvento, "tpEvento");
-                $dhEvento = $this->toDateTime($this->getTagValue($infEvento, "dhRegEvento"))->format("d/m/Y H:i:s");
+                $dtEvento = $this->toDateTime($this->getTagValue($infEvento, "dhRegEvento"));
+                $dhEvento = $dtEvento ? $dtEvento->format("d/m/Y H:i:s") : '';
                 $nProt = $this->getTagValue($infEvento, "nProt");
                 if ($tpEvento == '110111' &&
                     ($cStat == '101' ||
@@ -4147,7 +4164,7 @@ class Danfe extends DaCommon
         $rpos  = strrpos($dd, '-');
         $dd    = substr($dd, $rpos + 1);
         $chave = sprintf($forma, $cUF, $this->tpEmis, $CNPJ, $vNF, $vICMS, $icmss, $dd);
-        $chave = $chave . Keys::verifyingDigit($chave);
+        $chave = $chave . $this->modulo11($chave);
 
         return $chave;
     }

@@ -149,6 +149,16 @@ class DanfeRtc extends Danfe
     }
 
     /**
+     * O ISSQN já foi impresso antes do transportador.
+     *
+     * @return int
+     */
+    protected function alturaIssqnAbaixoDosItens()
+    {
+        return 0;
+    }
+
+    /**
      * @return bool
      */
     protected function temIssqn()

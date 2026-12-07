@@ -3,6 +3,7 @@
 namespace NFePHP\DA\Tests\NFe;
 
 use NFePHP\DA\NFe\Danfe;
+use NFePHP\DA\Tests\Utils;
 use PHPUnit\Framework\TestCase;
 use Smalot\PdfParser\Parser;
 
@@ -49,5 +50,39 @@ class DanfeTest extends TestCase
 
         $this->assertCount(1, $folhas);
         $this->assertSame(15, preg_match_all('/RTC TESTE CST/', $folhas[0]->getText()));
+    }
+
+    /**
+     * Sem dhSaiEnt a hora de saída fica em branco, e não com a hora da impressão
+     */
+    public function test_sem_data_de_saida_nao_imprime_a_hora_atual(): void
+    {
+        $xml = file_get_contents(TEST_FIXTURES . 'xml/nfe.xml');
+        $this->assertStringNotContainsString('dhSaiEnt', $xml);
+        $danfe = new class ($xml) extends Danfe {
+            public $entradas = [];
+
+            public function toDateTime($input)
+            {
+                $data = parent::toDateTime($input);
+                $this->entradas[] = [$input, $data];
+                return $data;
+            }
+        };
+        $danfe->render();
+        $vazias = array_filter($danfe->entradas, function ($e) {
+            return $e[0] === '';
+        });
+        $this->assertNotEmpty($vazias);
+        foreach ($vazias as $e) {
+            $this->assertFalse($e[1]);
+        }
+    }
+
+    public function test_chave_adicional_de_contingencia_tem_digito_verificador(): void
+    {
+        $xml = file_get_contents(__DIR__ . '/../../examples/nfe/fixtures/mod55-nfe_4.xml');
+        $pdf = (new Danfe($xml))->render();
+        $this->assertTrue(Utils::pdfContemTexto($pdf, '3550 0822 6020 0012 4000 0000 0068 9910 0279'));
     }
 }
